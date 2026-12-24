@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcipelago</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Arcipelago</h1>
+    <p>Un popolo senza parole se le inventa, poi salpa.</p>
+  </div>
+  <div class="controls">
+    <output id="year">anno 0</output>
+    <button id="play" type="button">Ferma</button>
+    <label>Velocità
+      <select id="speed">
+        <option value="2">lenta</option>
+        <option value="8" selected>normale</option>
+        <option value="40">veloce</option>
+      </select>
+    </label>
+    <button id="jump" type="button">Avanti 100 anni</button>
+    <form id="seedForm">
+      <label>Mondo numero <input id="seed" type="number" min="1" max="999999" value="1225"></label>
+      <button type="submit">Ricomincia</button>
+    </form>
+  </div>
+</header>
+<main>
+  <div class="left">
+  <section class="chart" aria-label="Carta dell'arcipelago">
+    <canvas id="map" width="1000" height="660"></canvas>
+  </section>
+  <section class="log">
+    <h2>Diario di bordo</h2>
+    <ol id="log" reversed></ol>
+  </section>
+  </div>
+  <aside>
+    <nav role="tablist" aria-label="Cosa guardare">
+      <button role="tab" type="button" data-tab="isola">Isola</button>
+      <button role="tab" type="button" data-tab="parola">Parola</button>
+      <button role="tab" type="button" data-tab="parentela">Parentela</button>
+      <button role="tab" type="button" data-tab="auguri">Auguri</button>
+    </nav>
+    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </aside>
+</main>
+<script>/*SCRIPT*/</script>
+</body>
+</html>

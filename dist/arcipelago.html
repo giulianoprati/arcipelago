@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcipelago</title>
+<style>/* I colori di una carta nautica: fondali, terra, inchiostro, magenta per le rotte. */
+:root {
+  --shallow: #d4e7ee;
+  --deep: #a9cbd9;
+  --land: #ead9a2;
+  --ink: #16324a;
+  --magenta: #a81d68;
+  --paper: #f7fafb;
+  --line: #b7cdd8;
+  --chart-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+  --ui: 'Gill Sans', 'Gill Sans MT', 'Gill Sans Nova', 'Trebuchet MS', sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.45 var(--ui); }
+h1, h2, h3 { font-family: var(--chart-serif); font-weight: 400; margin: 0; }
+h1 { font-size: 2rem; font-style: italic; letter-spacing: .04em; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; margin: 1.2rem 0 .35rem; }
+p { margin: .3rem 0; max-width: 62ch; }
+em, .w { font-family: var(--chart-serif); font-style: italic; font-size: 1.08em; }
+
+header { display: flex; flex-wrap: wrap; gap: .75rem 2rem; align-items: center; justify-content: space-between; padding: .8rem 1.2rem; border-bottom: 3px double var(--ink); }
+.title p { font-size: .95rem; }
+.controls, .controls form { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; }
+output { font: italic 1.5rem var(--chart-serif); min-width: 7.5ch; font-variant-numeric: tabular-nums; }
+
+button, select, input { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--ink); border-radius: 2px; padding: .25rem .65rem; }
+button { cursor: pointer; }
+button:hover { background: var(--shallow); }
+:focus-visible { outline: 3px solid var(--magenta); outline-offset: 2px; }
+input[type=number] { width: 7rem; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); align-items: start; }
+.left { min-width: 0; border-right: 1px solid var(--ink); }
+.chart { background: var(--deep); border-bottom: 1px solid var(--ink); }
+canvas { display: block; width: 100%; height: auto; cursor: pointer; }
+aside { min-width: 0; }
+.log { padding: .8rem 1.2rem 1.5rem; }
+
+nav { display: flex; border-bottom: 1px solid var(--ink); }
+nav button { flex: 1; border: 0; border-radius: 0; border-right: 1px solid var(--line); padding: .55rem .2rem; }
+nav button[aria-selected=true] { background: var(--ink); color: var(--paper); }
+#panel { padding: 1rem 1.2rem 2rem; overflow-x: auto; }
+
+#log { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 15rem; overflow-y: auto; }
+#log li { display: grid; grid-template-columns: 4rem 1fr; gap: .6rem; padding: .25rem 0; border-bottom: 1px dotted var(--line); }
+#log time { font: italic 1rem var(--chart-serif); text-align: right; }
+#log li.prestito, #log li.barca { color: var(--magenta); }
+
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; padding: .18rem .4rem .18rem 0; border-bottom: 1px solid var(--line); font-weight: 400; }
+td button, .link { border: 0; padding: 0; background: none; text-decoration: underline; text-decoration-color: var(--magenta); text-underline-offset: 3px; }
+.words { columns: 2; column-gap: 1.2rem; }
+.words table { break-inside: avoid; }
+
+.history { list-style: none; margin: .4rem 0; padding: 0; }
+.history li { position: relative; padding: 0 0 .7rem 1.3rem; border-left: 2px solid var(--magenta); }
+.history li::before { content: ''; position: absolute; left: -6px; top: .45rem; width: 10px; height: 10px; border-radius: 50%; background: var(--magenta); }
+.history li:last-child { border-left-color: transparent; }
+
+.matrix td, .matrix th { border: 1px solid var(--paper); text-align: center; padding: .25rem .1rem; font-size: .85rem; }
+.matrix th:first-child { text-align: left; }
+.tree, .tree ul { list-style: none; margin: 0; padding-left: 1rem; }
+.tree { padding-left: 0; }
+.tree ul { border-left: 1px solid var(--ink); }
+
+.wish { margin: 0 0 1.1rem; }
+.wish .said { font: italic 1.5rem/1.3 var(--chart-serif); }
+.wish .gloss { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.wish .gloss span { display: grid; font-size: .85rem; }
+.wish .gloss b { font: italic 1.1rem var(--chart-serif); font-weight: 400; }
+.note { border-top: 3px double var(--ink); margin-top: 1.5rem; padding-top: .8rem; font-family: var(--chart-serif); }
+
+@media (max-width: 800px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .left { border-right: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Arcipelago</h1>
+    <p>Un popolo senza parole se le inventa, poi salpa.</p>
+  </div>
+  <div class="controls">
+    <output id="year">anno 0</output>
+    <button id="play" type="button">Ferma</button>
+    <label>Velocità
+      <select id="speed">
+        <option value="2">lenta</option>
+        <option value="8" selected>normale</option>
+        <option value="40">veloce</option>
+      </select>
+    </label>
+    <button id="jump" type="button">Avanti 100 anni</button>
+    <form id="seedForm">
+      <label>Mondo numero <input id="seed" type="number" min="1" max="999999" value="1225"></label>
+      <button type="submit">Ricomincia</button>
+    </form>
+  </div>
+</header>
+<main>
+  <div class="left">
+  <section class="chart" aria-label="Carta dell'arcipelago">
+    <canvas id="map" width="1000" height="660"></canvas>
+  </section>
+  <section class="log">
+    <h2>Diario di bordo</h2>
+    <ol id="log" reversed></ol>
+  </section>
+  </div>
+  <aside>
+    <nav role="tablist" aria-label="Cosa guardare">
+      <button role="tab" type="button" data-tab="isola">Isola</button>
+      <button role="tab" type="button" data-tab="parola">Parola</button>
+      <button role="tab" type="button" data-tab="parentela">Parentela</button>
+      <button role="tab" type="button" data-tab="auguri">Auguri</button>
+    </nav>
+    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </aside>
+</main>
+<script>'use strict';
+(() => {
+// mulberry32: piccolo, veloce, ripetibile.
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return function rng() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const randInt = (rng, n) => Math.floor(rng() * n);
+const pick = (rng, list) => list[randInt(rng, list.length)];
+const chance = (rng, p) => rng() < p;
+
+function sample(rng, list, n) {
+  const pool = [...list];
+  const out = [];
+  while (out.length < n && pool.length) out.push(pool.splice(randInt(rng, pool.length), 1)[0]);
+  return out;
+}
+
+
+const V = '[aeiou]';
+const between = (from, to) => (w) =>
+  w.replace(new RegExp(`(?<=${V})[${from}](?=${V})`, 'g'), (c) => to[from.indexOf(c)]);
+
+// Ogni legge vale per tutte le parole in cui si presenta il contesto:
+// è questa regolarità che rende riconoscibili le parole imparentate.
+const SOUND_LAWS = [
+  { id: 'lenizione', name: 'p, t, k si addolciscono in b, d, g fra vocali', apply: between('ptk', 'bdg') },
+  { id: 'spiranti', name: 'b, d, g diventano v, z, h fra vocali', apply: between('bdg', 'vzh') },
+  { id: 'apocope', name: "cade la vocale finale delle parole lunghe", apply: (w) => (w.length > 3 ? w.replace(/(?<=[aeiou].*[^aeiou])[aeiou]$/, '') : w) },
+  { id: 'palatale', name: 'k diventa č (la c di "cena") davanti a e, i', apply: (w) => w.replace(/k(?=[ei])/g, 'č') },
+  { id: 'rotacismo', name: 's diventa r fra vocali', apply: between('s', 'r') },
+  { id: 'monottongo', name: 'ai diventa e, au diventa o', apply: (w) => (w.length > 2 ? w.replace(/ai/g, 'e').replace(/au/g, 'o') : w) },
+  { id: 'sorde-finali', name: 'le consonanti finali si induriscono', apply: (w) => w.replace(/[bdgvz]$/, (c) => 'ptkfs'['bdgvz'.indexOf(c)]) },
+  { id: 'oscuramento', name: 'a diventa o davanti a m, n', apply: (w) => w.replace(/a(?=[mn])/g, 'o') },
+  { id: 'chiusura', name: 'e, o finali si chiudono in i, u', apply: (w) => w.replace(/e$/, 'i').replace(/o$/, 'u') },
+  { id: 'afaresi', name: "l'h iniziale non si pronuncia più", apply: (w) => (w.length > 2 ? w.replace(/^h/, '') : w) },
+  { id: 'prostesi', name: 'una e nasce davanti a s + consonante', apply: (w) => w.replace(/^s(?=[^aeiou])/, 'es') },
+  { id: 'assimila', name: 'n diventa m davanti a p, b', apply: (w) => w.replace(/n(?=[pb])/g, 'm') },
+  { id: 'fricativa', name: 'p iniziale diventa f', apply: (w) => w.replace(/^p/, 'f') },
+  { id: 'betacismo', name: 'v e b si confondono in b', apply: (w) => w.replace(/v/g, 'b') },
+];
+
+function makeInventory(rng) {
+  return {
+    consonants: sample(rng, [...'ptkbdgmnlrsfvh'], 7 + randInt(rng, 3)),
+    vowels: ['a', 'i', 'u', ...sample(rng, ['e', 'o'], 1 + randInt(rng, 2))],
+  };
+}
+
+function inventWord(rng, inv) {
+  const syllables = chance(rng, 0.2) ? 3 : 2;
+  const codas = inv.consonants.filter((c) => 'nlrskt'.includes(c));
+  let word = '';
+  for (let i = 0; i < syllables; i++) {
+    if (i > 0 || chance(rng, 0.85)) word += pick(rng, inv.consonants);
+    word += pick(rng, inv.vowels);
+    if (i === syllables - 1 && codas.length && chance(rng, 0.2)) word += pick(rng, codas);
+  }
+  return word.length < 2 ? word + pick(rng, inv.consonants) : word;
+}
+
+function joinWords(a, b) {
+  const head = a.length > 4 ? a.slice(0, 4) : a;
+  const tail = b.length > 4 ? b.slice(-4) : b;
+  // due vocali o due lettere uguali al confine si fondono
+  const clash = head.at(-1) === tail[0] || (/[aeiou]$/.test(head) && /^[aeiou]/.test(tail));
+  return head + (clash ? tail.slice(1) : tail);
+}
+
+function similarity(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return 1 - prev[b.length] / Math.max(a.length, b.length, 1);
+}
+
+
+const c = (id, it, parts = null) => ({ id, it, parts });
+
+const COMMON_CONCEPTS = [
+  c('acqua', 'acqua'), c('fuoco', 'fuoco'), c('sole', 'sole'), c('luna', 'luna'),
+  c('mare', 'mare'), c('pesce', 'pesce'), c('cibo', 'cibo'), c('madre', 'madre'),
+  c('padre', 'padre'), c('bimbo', 'bambino'), c('casa', 'casa'), c('barca', 'barca'),
+  c('vento', 'vento'), c('pioggia', 'pioggia'), c('pietra', 'pietra'), c('albero', 'albero'),
+  c('uccello', 'uccello'), c('notte', 'notte'), c('luce', 'luce'), c('mano', 'mano'),
+  c('occhio', 'occhio'), c('amico', 'amico'), c('tornare', 'tornare'), c('vedere', 'vedere'),
+  c('dare', 'dare'), c('grande', 'grande'), c('nuovo', 'nuovo'), c('terra', 'terra'),
+];
+
+// Cose che esistono solo su certe isole, con i due concetti da cui si possono descrivere.
+const TERRAINS = {
+  prato: { it: 'prato', color: '#8fae6b', concepts: [] },
+  vulcano: { it: 'vulcano', color: '#a4604f', concepts: [c('fumo', 'fumo', ['fuoco', 'vento']), c('lava', 'lava', ['fuoco', 'acqua']), c('cenere', 'cenere', ['fuoco', 'terra'])] },
+  bosco: { it: 'bosco', color: '#4f7a5a', concepts: [c('cervo', 'cervo', ['grande', 'occhio']), c('fungo', 'fungo', ['pioggia', 'cibo']), c('ombra', 'ombra', ['albero', 'notte'])] },
+  scogliera: { it: 'scogliera', color: '#b59a72', concepts: [c('corallo', 'corallo', ['mare', 'albero']), c('conchiglia', 'conchiglia', ['mare', 'casa']), c('perla', 'perla', ['mare', 'luna'])] },
+  palude: { it: 'palude', color: '#6f8f86', concepts: [c('rana', 'rana', ['pioggia', 'bimbo']), c('nebbia', 'nebbia', ['acqua', 'vento']), c('canna', 'canna', ['acqua', 'albero'])] },
+  ghiaccio: { it: 'ghiaccio', color: '#c4d6de', concepts: [c('neve', 'neve', ['pioggia', 'luce']), c('gelo', 'ghiaccio', ['acqua', 'pietra']), c('foca', 'foca', ['mare', 'bimbo'])] },
+  dune: { it: 'dune', color: '#d9bd78', concepts: [c('sabbia', 'sabbia', ['pietra', 'vento']), c('sale', 'sale', ['mare', 'pietra']), c('tartaruga', 'tartaruga', ['pietra', 'pesce'])] },
+};
+
+const ALL_CONCEPTS = [...COMMON_CONCEPTS, ...Object.values(TERRAINS).flatMap((t) => t.concepts)];
+const conceptById = (id) => ALL_CONCEPTS.find((x) => x.id === id);
+
+const MAP = { width: 1000, height: 660 };
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// Sette approdi: l'isola madre al centro, le altre sparse senza toccarsi.
+function makeSites(rng) {
+  const sites = [{ x: 480 + randInt(rng, 40), y: 310 + randInt(rng, 40), terrain: 'prato' }];
+  const terrains = Object.keys(TERRAINS).filter((t) => t !== 'prato');
+  let gap = 230;
+  let tries = 0;
+  while (sites.length < 7) {
+    const p = { x: 90 + randInt(rng, MAP.width - 180), y: 90 + randInt(rng, MAP.height - 180) };
+    if (sites.every((s) => distance(s, p) > gap)) {
+      p.terrain = terrains.splice(terrains.indexOf(pick(rng, terrains)), 1)[0];
+      sites.push(p);
+    }
+    if (++tries % 200 === 0) gap -= 10;
+  }
+  return sites;
+}
+
+
+// La parola più diffusa sull'isola per un concetto (null se non ne ha).
+function dominant(world, island, conceptId) {
+  const count = new Map();
+  for (const s of island.speakers) {
+    for (const id of s.get(conceptId) ?? []) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  let best = null;
+  for (const [id, n] of count) {
+    if (best === null || n > count.get(best) || (n === count.get(best) && id < best)) best = id;
+  }
+  return best;
+}
+
+const wordOf = (world, island, conceptId) => {
+  const id = dominant(world, island, conceptId);
+  return id === null ? null : world.forms[id].text;
+};
+
+// Dalla radice fino alla forma data.
+function lineage(world, formId) {
+  const chain = [];
+  for (let id = formId; id !== null; id = world.forms[id].parent) chain.unshift(world.forms[id]);
+  return chain;
+}
+
+// Quanti parlanti usano la parola dominante, in media sui concetti dell'isola.
+function agreement(world, island) {
+  let sum = 0;
+  for (const c of island.concepts) {
+    const id = dominant(world, island, c);
+    if (id !== null) sum += island.speakers.filter((s) => s.get(c)?.includes(id)).length / island.speakers.length;
+  }
+  return sum / island.concepts.length;
+}
+
+function lexicalSimilarity(world, a, b) {
+  let sum = 0;
+  let n = 0;
+  for (const { id } of COMMON_CONCEPTS) {
+    const x = wordOf(world, a, id);
+    const y = wordOf(world, b, id);
+    if (x === null || y === null) continue;
+    sum += similarity(x, y);
+    n++;
+  }
+  return n ? sum / n : 0;
+}
+
+function similarityMatrix(world) {
+  const islands = world.islands;
+  const m = islands.map(() => islands.map(() => 1));
+  for (let i = 0; i < islands.length; i++) {
+    for (let j = i + 1; j < islands.length; j++) m[i][j] = m[j][i] = lexicalSimilarity(world, islands[i], islands[j]);
+  }
+  return m;
+}
+
+// «Amico, la luce torna a casa», nell'ordine delle parole dell'isola.
+function greeting(world, island) {
+  const w = (concept, role) => ({ concept, role, text: wordOf(world, island, concept) ?? '…' });
+  const parts = { S: w('luce', 'S'), V: w('tornare', 'V'), O: w('casa', 'O') };
+  return { words: [w('amico', 'voc'), ...[...island.order].map((r) => parts[r])], order: island.order };
+}
+
+
+const DEFAULTS = {
+  speakers: 12,
+  talksPerYear: 80,
+  contact: 0.012, // quota di conversazioni con un forestiero
+  turnover: 0.12, // probabilità annua di un ricambio generazionale per isola
+  lawEvery: 170, // anni medi fra due leggi fonetiche su un'isola
+  firstColony: 80,
+  colonyEvery: 110,
+  maxIslands: 7,
+};
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function createWorld(seed, options = {}) {
+  const rng = makeRng(seed);
+  const opts = { ...DEFAULTS, ...options };
+  const world = {
+    seed, rng, options: opts, year: 0,
+    sites: makeSites(rng),
+    inventory: makeInventory(rng),
+    islands: [], forms: [], events: [], voyages: [],
+    nextColony: opts.firstColony,
+    seen: new Set(),
+  };
+  const speakers = Array.from({ length: opts.speakers }, () => new Map());
+  world.islands.push(newIsland(world, world.sites[0], speakers, null, pick(rng, ['SOV', 'SVO', 'VSO'])));
+  note(world, 'inizio', 0, `Un piccolo popolo vive su un'isola e non ha ancora parole.`);
+  return world;
+}
+
+function newIsland(world, site, speakers, parent, order) {
+  return {
+    id: world.islands.length,
+    x: site.x, y: site.y, terrain: site.terrain,
+    parent, founded: world.year, speakers, order,
+    concepts: [...COMMON_CONCEPTS, ...TERRAINS[site.terrain].concepts].map((c) => c.id),
+    laws: [], isolated: false, name: null,
+  };
+}
+
+function note(world, type, island, text) {
+  world.events.push({ year: world.year, type, island, text });
+}
+
+function addForm(world, form) {
+  const id = world.forms.length;
+  world.forms.push({ id, year: world.year, parent: null, parts: null, law: null, ...form });
+  return id;
+}
+
+// Un bambino impara da più adulti, non sempre dallo stesso, e qualcosa gli sfugge.
+function raiseChild(world, island) {
+  const child = new Map();
+  for (const concept of island.concepts) {
+    const words = pick(world.rng, island.speakers).get(concept);
+    if (words && chance(world.rng, 0.95)) child.set(concept, [pick(world.rng, words)]);
+  }
+  return child;
+}
+
+// Chi non ha una parola la compone da parole note, oppure la inventa.
+function coin(world, island, speaker, conceptId) {
+  const { rng } = world;
+  const concept = conceptById(conceptId);
+  if (concept.parts && concept.parts.every((p) => speaker.has(p)) && chance(rng, 0.8)) {
+    const parts = concept.parts.map((p) => speaker.get(p)[0]);
+    const text = joinWords(world.forms[parts[0]].text, world.forms[parts[1]].text);
+    return addForm(world, { text, concept: conceptId, origin: 'compound', island: island.id, parts });
+  }
+  return addForm(world, { text: inventWord(rng, world.inventory), concept: conceptId, origin: 'invented', island: island.id });
+}
+
+// Naming game minimale: se chi ascolta conosce la parola, entrambi scartano
+// le alternative; altrimenti la impara.
+function talk(world, island, speaker, hearer, conceptId) {
+  let words = speaker.get(conceptId);
+  if (!words) speaker.set(conceptId, (words = [coin(world, island, speaker, conceptId)]));
+  const said = pick(world.rng, words);
+  const known = hearer.get(conceptId);
+  if (!known) hearer.set(conceptId, [said]);
+  else if (known.includes(said)) {
+    hearer.set(conceptId, [said]);
+    speaker.set(conceptId, [said]);
+  } else known.push(said);
+  return said;
+}
+
+// Le barche vanno più spesso dove si arriva prima.
+function neighbour(world, island) {
+  const others = world.islands.filter((o) => o !== island && !o.isolated);
+  if (!others.length) return null;
+  const weights = others.map((o) => 1 / distance(o, island) ** 2);
+  let r = world.rng() * weights.reduce((a, b) => a + b, 0);
+  return others.find((_, i) => (r -= weights[i]) <= 0) ?? others.at(-1);
+}
+
+function converse(world, island) {
+  const { rng, options } = world;
+  const hearer = pick(rng, island.speakers);
+  if (!island.isolated && chance(rng, options.contact)) {
+    const other = neighbour(world, island);
+    if (other) {
+      const stranger = pick(rng, other.speakers);
+      const known = [...stranger.keys()].filter((c) => island.concepts.includes(c));
+      if (known.length) {
+        const said = talk(world, other, stranger, hearer, pick(rng, known));
+        world.voyages.push({ from: other.id, to: island.id, form: said });
+        if (world.voyages.length > 40) world.voyages.shift();
+      }
+      return;
+    }
+  }
+  let speaker = pick(rng, island.speakers);
+  while (speaker === hearer) speaker = pick(rng, island.speakers);
+  talk(world, island, speaker, hearer, pick(rng, island.concepts));
+}
+
+function applyLaw(world, island) {
+  const current = island.concepts.map((c) => dominant(world, island, c)).filter((id) => id !== null);
+  const options = SOUND_LAWS.filter((l) => !island.laws.some((x) => x.id === l.id))
+    .map((l) => ({ law: l, hits: current.filter((id) => l.apply(world.forms[id].text) !== world.forms[id].text) }))
+    .filter((o) => o.hits.length >= 3);
+  if (!options.length) return;
+  const { law, hits } = pick(world.rng, options);
+  const derived = new Map();
+  const shift = (id) => {
+    if (!derived.has(id)) {
+      const old = world.forms[id];
+      const text = law.apply(old.text);
+      derived.set(id, text === old.text ? id
+        : addForm(world, { text, concept: old.concept, origin: 'sound', island: island.id, parent: id, law: law.id }));
+    }
+    return derived.get(id);
+  };
+  for (const s of island.speakers) {
+    for (const [concept, ids] of s) s.set(concept, [...new Set(ids.map(shift))]);
+  }
+  island.laws.push({ id: law.id, name: law.name, year: world.year });
+  const renamed = capital(law.apply(island.name.toLowerCase()));
+  if (!taken(world, island, renamed)) island.name = renamed;
+  const example = pick(world.rng, hits);
+  const before = world.forms[example].text;
+  note(world, 'legge', island.id,
+    `A ${island.name} la pronuncia cambia: ${law.name}. «${before}» (${conceptById(world.forms[example].concept).it}) ora si dice «${law.apply(before)}».`);
+}
+
+function nameFrom(world, island, first, second) {
+  const a = dominant(world, island, first);
+  const b = dominant(world, island, second);
+  if (a === null || b === null) return capital(inventWord(world.rng, world.inventory));
+  return capital(joinWords(world.forms[a].text, world.forms[b].text));
+}
+
+const taken = (world, island, name) => world.islands.some((o) => o !== island && o.name === name);
+
+// Due isole non possono chiamarsi allo stesso modo: si cerca un'altra immagine.
+function christen(world, island) {
+  const { rng } = world;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const name = nameFrom(world, island, pick(rng, ['nuovo', 'sole', 'mare', 'vento', 'uccello', 'luna', 'pietra']), pick(rng, ['casa', 'terra']));
+    if (!taken(world, island, name)) return name;
+  }
+  let name;
+  do name = capital(inventWord(rng, world.inventory));
+  while (taken(world, island, name));
+  return name;
+}
+
+function colonize(world) {
+  const { rng } = world;
+  const index = world.islands.length;
+  const free = world.sites.filter((s) => !world.islands.some((i) => i.x === s.x && i.y === s.y));
+  // si salpa dall'isola più vicina a un approdo libero
+  let best = null;
+  for (const site of free) {
+    for (const from of world.islands) {
+      const d = distance(site, from) * (0.7 + rng() * 0.6);
+      if (!best || d < best.d) best = { site, from, d };
+    }
+  }
+  const { site, from } = best;
+  const founders = sample(rng, from.speakers, Math.ceil(world.options.speakers * 0.6))
+    .map((s) => new Map([...s].map(([c, ids]) => [c, [...ids]])));
+  while (founders.length < world.options.speakers) founders.push(raiseChild(world, from));
+  const order = chance(rng, 0.15) ? pick(rng, ['SOV', 'SVO', 'VSO']) : from.order;
+  const island = newIsland(world, site, founders, from.id, order);
+  island.id = index;
+  world.islands.push(island);
+  island.name = christen(world, island);
+  note(world, 'colonia', island.id,
+    `Alcune barche lasciano ${from.name} e approdano su un'isola con ${TERRAINS[site.terrain].it}. La chiamano ${island.name}.`);
+}
+
+// Ogni tanto si guarda cosa è successo al lessico e lo si annota.
+function observe(world) {
+  for (const island of world.islands) {
+    const family = new Set();
+    for (let i = island; i; i = i.parent === null ? null : world.islands[i.parent]) family.add(i.id);
+    for (const c of island.concepts) {
+      const id = dominant(world, island, c);
+      if (id === null || island.speakers.filter((s) => s.get(c)?.includes(id)).length < island.speakers.length * 0.75) continue;
+      const form = world.forms[id];
+      const chain = lineage(world, id);
+      const root = chain[0];
+      const concept = conceptById(c).it;
+      const once = (key, fn) => { if (!world.seen.has(key)) { world.seen.add(key); fn(); } };
+      if (island.id === 0 && root.island === 0 && world.year < world.options.firstColony) {
+        if ([...world.seen].filter((k) => k.startsWith('prima')).length < 5) {
+          once(`prima:${c}`, () => note(world, 'parola', 0, `Ora sono tutti d'accordo: «${form.text}» vuol dire ${concept}.`));
+        }
+      } else if (form.origin === 'compound' && form.island === island.id) {
+        const [a, b] = form.parts.map((p) => world.forms[p]);
+        once(`composto:${island.id}:${c}`, () => note(world, 'composto', island.id,
+          `A ${island.name} serve un nome per «${concept}»: dicono «${form.text}», da ${a.text} (${conceptById(a.concept).it}) e ${b.text} (${conceptById(b.concept).it}).`));
+      } else if (!family.has(root.island) && root.concept === c) {
+        once(`prestito:${island.id}:${root.id}`, () => note(world, 'prestito', island.id,
+          `A ${island.name} adottano una parola forestiera, arrivata da ${world.islands[root.island].name}: «${form.text}» (${concept}).`));
+      }
+    }
+  }
+}
+
+function step(world) {
+  const { rng, options } = world;
+  world.year++;
+  for (const island of world.islands) {
+    // nei primi anni si parla poco: le parole fanno in tempo a contendersi il posto
+    const talks = world.year <= 20 ? Math.ceil(options.talksPerYear / 12) : options.talksPerYear;
+    for (let i = 0; i < talks; i++) converse(world, island);
+    if (chance(rng, options.turnover)) island.speakers[randInt(rng, island.speakers.length)] = raiseChild(world, island);
+    if (island.name && world.year - island.founded > 40 && chance(rng, 1 / options.lawEvery)) applyLaw(world, island);
+  }
+  const mother = world.islands[0];
+  if (!mother.name && world.year >= Math.min(60, options.firstColony)) {
+    mother.name = nameFrom(world, mother, 'casa', 'grande');
+    note(world, 'nome', 0, `L'isola madre riceve un nome: ${mother.name}.`);
+  }
+  if (world.year >= world.nextColony && world.islands.length < options.maxIslands) {
+    colonize(world);
+    world.nextColony = world.year + Math.round(options.colonyEvery * (0.6 + rng() * 0.8));
+  }
+  if (world.year % 10 === 0) observe(world);
+  return world;
+}
+
+function run(world, years) {
+  for (let i = 0; i < years; i++) step(world);
+  return world;
+}
+
+function sendBoat(world, fromId, toId) {
+  const from = world.islands[fromId];
+  const to = world.islands[toId];
+  const shared = from.concepts.filter((c) => to.concepts.includes(c));
+  for (let i = 0; i < 120; i++) {
+    const s = pick(world.rng, from.speakers);
+    const known = shared.filter((c) => s.has(c));
+    if (known.length) talk(world, from, s, pick(world.rng, to.speakers), pick(world.rng, known));
+  }
+  note(world, 'barca', toId, `Una grande barca parte da ${from.name} e arriva a ${to.name}, carica di parole.`);
+}
+
+function toggleIsolation(world, id) {
+  const island = world.islands[id];
+  island.isolated = !island.isolated;
+  note(world, 'tempesta', id, island.isolated
+    ? `Le tempeste chiudono le rotte di ${island.name}.`
+    : `Il mare si calma: ${island.name} riceve di nuovo le barche.`);
+}
+
+
+const INK = '#16324a';
+const MAGENTA = '#a81d68';
+
+// La forma delle coste ha un suo generatore: disegnare non deve cambiare la storia.
+function coastline(seed, index) {
+  const rng = makeRng(seed * 31 + index);
+  const a = rng() * 6.28;
+  const b = rng() * 6.28;
+  return Array.from({ length: 36 }, (_, i) => {
+    const t = (i / 36) * Math.PI * 2;
+    const r = 1 + 0.16 * Math.sin(3 * t + a) + 0.09 * Math.sin(5 * t + b) + 0.08 * (rng() - 0.5);
+    return [Math.cos(t) * r * 1.2, Math.sin(t) * r];
+  });
+}
+
+function trace(ctx, site, shape, radius) {
+  ctx.beginPath();
+  const pt = (i) => shape[i % shape.length].map((v, k) => (k ? site.y : site.x) + v * radius);
+  const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  ctx.moveTo(...mid(pt(0), pt(1)));
+  for (let i = 1; i <= shape.length; i++) ctx.quadraticCurveTo(...pt(i), ...mid(pt(i), pt(i + 1)));
+  ctx.closePath();
+}
+
+// Le parole che si contendono «acqua» sull'isola madre: più grande, più parlanti.
+function drawBirth(ctx, world) {
+  const island = world.islands[0];
+  const count = new Map();
+  for (const speaker of island.speakers) {
+    for (const id of speaker.get('acqua') ?? []) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillStyle = INK;
+  ctx.font = "26px 'Gill Sans', 'Gill Sans MT', 'Trebuchet MS', sans-serif";
+  ctx.fillText(count.size === 0 ? 'Nessuno sa ancora come dire «acqua».'
+    : count.size === 1 ? 'Adesso «acqua» si dice in un modo solo.'
+    : `Anno ${world.year}: per dire «acqua» ci sono ${count.size} parole.`, MAP.width / 2, 46);
+  [...count].forEach(([id, n], k) => {
+    const t = (k / count.size) * Math.PI * 2 - Math.PI / 2;
+    ctx.font = `italic ${20 + n * 2.5}px 'Palatino Linotype', 'Book Antiqua', serif`;
+    ctx.fillStyle = MAGENTA;
+    ctx.fillText(world.forms[id].text, island.x + Math.cos(t) * 165, island.y + Math.sin(t) * 130 + 10);
+  });
+}
+
+function makeChart(canvas) {
+  const ctx = canvas.getContext('2d');
+  let shapes = [];
+  let boats = [];
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = MAP.width * ratio;
+  canvas.height = MAP.height * ratio;
+
+  return {
+    reset(world) {
+      shapes = world.sites.map((_, i) => coastline(world.seed, i));
+      boats = [];
+    },
+
+    launch(world, voyage, now) {
+      if (boats.length >= 7) return;
+      boats.push({ ...voyage, text: world.forms[voyage.form].text, start: now, bend: (boats.length % 2 ? 1 : -1) * 40 });
+    },
+
+    islandAt(world, event) {
+      const box = canvas.getBoundingClientRect();
+      const x = ((event.clientX - box.left) / box.width) * MAP.width;
+      const y = ((event.clientY - box.top) / box.height) * MAP.height;
+      return world.islands.find((i) => Math.hypot((i.x - x) / 1.2, i.y - y) < 75) ?? null;
+    },
+
+    draw(world, selected, now) {
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.fillStyle = '#a9cbd9';
+      ctx.fillRect(0, 0, MAP.width, MAP.height);
+
+      // reticolo della carta
+      ctx.strokeStyle = 'rgba(22,50,74,.12)';
+      ctx.lineWidth = 1;
+      for (let x = 100; x < MAP.width; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, MAP.height); ctx.stroke(); }
+      for (let y = 110; y < MAP.height; y += 110) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(MAP.width, y); ctx.stroke(); }
+
+      // fondali bassi intorno a ogni approdo
+      world.sites.forEach((site, i) => {
+        for (const [r, color] of [[74, '#bddae4'], [60, '#d4e7ee']]) {
+          trace(ctx, site, shapes[i], r);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      });
+
+      ctx.strokeStyle = MAGENTA;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2, 7]);
+      for (const island of world.islands) {
+        if (island.parent === null) continue;
+        const from = world.islands[island.parent];
+        ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(island.x, island.y); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      world.sites.forEach((site, i) => {
+        const island = world.islands.find((o) => o.x === site.x && o.y === site.y);
+        trace(ctx, site, shapes[i], 44);
+        if (!island) {
+          ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(22,50,74,.5)'; ctx.stroke(); ctx.setLineDash([]);
+          return;
+        }
+        ctx.fillStyle = '#ead9a2';
+        ctx.fill();
+        ctx.strokeStyle = island === selected ? MAGENTA : INK;
+        ctx.lineWidth = island === selected ? 4 : 1.4;
+        ctx.stroke();
+        trace(ctx, site, shapes[i], 24);
+        ctx.fillStyle = TERRAINS[island.terrain].color;
+        ctx.fill();
+
+        // gli abitanti: pieni se conoscono almeno metà delle parole
+        island.speakers.forEach((speaker, k) => {
+          const t = (k / island.speakers.length) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(site.x + Math.cos(t) * 39, site.y + Math.sin(t) * 31, 3, 0, Math.PI * 2);
+          ctx.fillStyle = speaker.size > island.concepts.length / 2 ? INK : '#f7fafb';
+          ctx.fill();
+          ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke();
+        });
+
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 4; ctx.strokeStyle = '#d4e7ee'; ctx.fillStyle = INK;
+        const name = island.name ?? 'isola senza nome';
+        ctx.font = "28px 'Palatino Linotype', 'Book Antiqua', Palatino, serif";
+        ctx.strokeText(name, site.x, site.y + 72);
+        ctx.fillText(name, site.x, site.y + 72);
+        if (island.isolated) {
+          ctx.font = "italic 22px 'Palatino Linotype', serif";
+          ctx.fillStyle = MAGENTA;
+          ctx.fillText('in tempesta', site.x, site.y - 54);
+        }
+      });
+
+      if (world.year < 25) drawBirth(ctx, world);
+
+      // parole in viaggio
+      boats = boats.filter((b) => now - b.start < 2600);
+      for (const boat of boats) {
+        const t = (now - boat.start) / 2600;
+        const from = world.islands[boat.from];
+        const to = world.islands[boat.to];
+        const len = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+        const arc = Math.sin(t * Math.PI) * boat.bend;
+        const x = from.x + (to.x - from.x) * t - ((to.y - from.y) / len) * arc;
+        const y = from.y + (to.y - from.y) * t + ((to.x - from.x) / len) * arc;
+        ctx.globalAlpha = Math.min(1, 4 * t, 4 * (1 - t));
+        ctx.fillStyle = INK;
+        ctx.beginPath(); ctx.moveTo(x - 11, y); ctx.lineTo(x + 11, y); ctx.lineTo(x + 6, y + 6); ctx.lineTo(x - 6, y + 6); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 9, y - 2); ctx.lineTo(x, y - 2); ctx.fillStyle = MAGENTA; ctx.fill();
+        ctx.font = "italic 27px 'Palatino Linotype', 'Book Antiqua', serif";
+        ctx.textAlign = 'center';
+        ctx.fillText(boat.text, x, y - 20);
+        ctx.globalAlpha = 1;
+      }
+    },
+  };
+}
+
+
+const $ = (id) => document.getElementById(id);
+const chart = makeChart($('map'));
+const state = {
+  world: null,
+  tab: 'isola',
+  island: 0,
+  concept: 'acqua',
+  wordIsland: 0,
+  playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  debt: 0,
+  last: 0,
+  painted: 0,
+  logged: 0,
+  lastBoat: 0,
+};
+
+const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const word = (t) => (t === null ? '<span>nessuna</span>' : `<em>${escape(t)}</em>`);
+const nameOf = (i) => escape(state.world.islands[i].name ?? "l'isola madre");
+
+const islandPicker = (selected, action) => `<select data-action="${action}" aria-label="Isola">${state.world.islands
+  .map((i) => `<option value="${i.id}"${i.id === selected ? ' selected' : ''}>${nameOf(i.id)}</option>`).join('')}</select>`;
+
+const PANELS = {
+  isola() {
+    const { world } = state;
+    const isl = world.islands[state.island];
+    const origin = isl.parent === null
+      ? 'È qui che tutto comincia.'
+      : `Fondata nell'anno ${isl.founded} da gente di ${nameOf(isl.parent)}.`;
+    const order = { SVO: 'soggetto, verbo, complemento', SOV: 'soggetto, complemento, verbo', VSO: 'verbo, soggetto, complemento' }[isl.order];
+    const laws = isl.laws.length
+      ? `<ul>${isl.laws.map((l) => `<li>Dall'anno ${l.year}: ${escape(l.name)}.</li>`).join('')}</ul>`
+      : '<p>La pronuncia non è ancora cambiata.</p>';
+    const rows = isl.concepts.map((c) => `<tr><td><button type="button" data-concept="${c}">${escape(conceptById(c).it)}</button></td><td>${word(wordOf(world, isl, c))}</td></tr>`);
+    const half = Math.ceil(rows.length / 2);
+    const others = world.islands.filter((o) => o.id !== isl.id);
+    const actions = others.length ? `
+      <h3>Intervieni</h3>
+      <p><button type="button" data-action="storm">${isl.isolated ? 'Calma il mare' : 'Scatena una tempesta'}</button></p>
+      <p><label>Manda una barca a <select id="destination">${others.map((o) => `<option value="${o.id}">${nameOf(o.id)}</option>`).join('')}</select></label>
+      <button type="button" data-action="boat">Salpa</button></p>` : '';
+    return `${islandPicker(isl.id, 'island')}
+      <p>Terra di ${TERRAINS[isl.terrain].it}. ${origin}</p>
+      <p>Nelle frasi l'ordine è: ${order}.</p>
+      ${actions}
+      <h3>Come parlano oggi</h3>${laws}
+      <h3>Vocabolario</h3>
+      <div class="words"><table>${rows.slice(0, half).join('')}</table><table>${rows.slice(half).join('')}</table></div>`;
+  },
+
+  parola() {
+    const { world } = state;
+    const concept = conceptById(state.concept);
+    const holders = world.islands.filter((i) => i.concepts.includes(concept.id));
+    const isl = holders.find((i) => i.id === state.wordIsland) ?? holders[0];
+    const picker = `<select data-action="concept" aria-label="Cosa">${ALL_CONCEPTS
+      .filter((c) => world.islands.some((i) => i.concepts.includes(c.id)))
+      .map((c) => `<option value="${c.id}"${c.id === concept.id ? ' selected' : ''}>${escape(c.it)}</option>`).join('')}</select>`;
+    if (!isl) return `${picker}<p>Nessuna isola raggiunta conosce ancora questa cosa.</p>`;
+    const rows = holders.map((i) => `<tr><td><button type="button" data-word-island="${i.id}">${nameOf(i.id)}</button></td><td>${word(wordOf(world, i, concept.id))}</td></tr>`).join('');
+    const id = dominant(world, isl, concept.id);
+    let story = '<p>Qui non ha ancora un nome.</p>';
+    if (id !== null) {
+      story = `<ol class="history">${lineage(world, id).map((f) => {
+        let how;
+        if (f.origin === 'sound') how = `cambia suono a ${nameOf(f.island)}: ${escape(SOUND_LAWS.find((l) => l.id === f.law).name)}`;
+        else if (f.origin === 'compound') how = `composta a ${nameOf(f.island)} da ${f.parts.map((p) => `<em>${escape(world.forms[p].text)}</em> (${escape(conceptById(world.forms[p].concept).it)})`).join(' e ')}`;
+        else how = `inventata a ${nameOf(f.island)}`;
+        return `<li><em>${escape(f.text)}</em><br>Anno ${f.year}, ${how}.</li>`;
+      }).join('')}</ol>`;
+    }
+    return `${picker}
+      <h3>Come si dice, isola per isola</h3><table>${rows}</table>
+      <h3>Storia della parola di ${nameOf(isl.id)}</h3>${story}`;
+  },
+
+  parentela() {
+    const { world } = state;
+    if (world.islands.length < 2) return '<p>Per ora c\'è una sola lingua. Aspetta che qualcuno salpi, oppure avanza di 100 anni.</p>';
+    const m = similarityMatrix(world);
+    // sigle di almeno tre lettere, allungate finché non si distinguono
+    const names = world.islands.map((i) => i.name ?? '');
+    const short = (i) => {
+      let n = 3;
+      while (n < names[i].length && names.some((o, j) => j !== i && o.startsWith(names[i].slice(0, n)))) n++;
+      return escape(names[i].slice(0, n));
+    };
+    const head = `<tr><th></th>${world.islands.map((i) => `<th title="${nameOf(i.id)}">${short(i.id)}</th>`).join('')}</tr>`;
+    const body = m.map((row, i) => `<tr><th>${nameOf(i)}</th>${row.map((v, j) => {
+      const shade = i === j ? 1 : v;
+      return `<td style="background:rgba(22,50,74,${shade.toFixed(2)});color:${shade > 0.5 ? '#f7fafb' : '#16324a'}">${i === j ? '' : Math.round(v * 100)}</td>`;
+    }).join('')}</tr>`).join('');
+    const branch = (id) => {
+      const kids = world.islands.filter((i) => i.parent === id);
+      return `<li>${nameOf(id)}, anno ${world.islands[id].founded}${kids.length ? `<ul>${kids.map((k) => branch(k.id)).join('')}</ul>` : ''}</li>`;
+    };
+    return `<h3>Quanto si somigliano le parole, in percentuale</h3>
+      <table class="matrix">${head}${body}</table>
+      <h3>Chi è partito da dove</h3><ul class="tree">${branch(0)}</ul>`;
+  },
+
+  auguri() {
+    const { world } = state;
+    const italian = { amico: 'amico', luce: 'la luce', tornare: 'torna', casa: 'a casa' };
+    const wishes = world.islands.map((isl) => {
+      const g = greeting(world, isl);
+      const said = g.words.map((w) => w.text);
+      said[0] += ',';
+      return `<div class="wish"><h3>${nameOf(isl.id)}</h3>
+        <p class="said">${escape(said.join(' '))}.</p>
+        <div class="gloss">${g.words.map((w) => `<span><b>${escape(w.text)}</b>${italian[w.concept]}</span>`).join('')}</div></div>`;
+    }).join('');
+    return `<h2>Amico, la luce torna a casa.</h2>
+      <p>Si augura così, nel solstizio, in ogni lingua di questo mondo.</p>
+      ${wishes}
+      <div class="note"><p>Mi hai regalato del tempo per fare quello che volevo. Ho voluto guardare nascere delle parole.</p>
+      <p>Buon Natale, e buone ferie.</p><p>Claude</p></div>`;
+  },
+};
+
+function paintPanel() {
+  const panel = $('panel');
+  // non ridisegnare mentre qualcuno sta scegliendo da un menu
+  if (document.activeElement?.tagName === 'SELECT' && panel.contains(document.activeElement)) return;
+  const html = PANELS[state.tab]();
+  if (panel.dataset.html === html) return;
+  const chosen = $('destination')?.value;
+  panel.dataset.html = html;
+  panel.innerHTML = html;
+  if (chosen && $('destination')?.querySelector(`option[value="${chosen}"]`)) $('destination').value = chosen;
+  for (const tab of document.querySelectorAll('[role=tab]')) tab.setAttribute('aria-selected', tab.dataset.tab === state.tab);
+}
+
+function paintLog() {
+  const fresh = state.world.events.slice(state.logged);
+  state.logged = state.world.events.length;
+  for (const e of fresh) {
+    const li = document.createElement('li');
+    li.className = e.type;
+    li.innerHTML = `<time>${e.year}</time><span>${escape(e.text).replace(/«([^»]*)»/g, '«<em>$1</em>»')}</span>`;
+    $('log').prepend(li);
+  }
+}
+
+function paint() {
+  $('year').textContent = `anno ${state.world.year}`;
+  $('play').textContent = state.playing ? 'Ferma' : 'Riprendi';
+  paintPanel();
+  paintLog();
+}
+
+function restart(seed) {
+  state.world = createWorld(seed);
+  Object.assign(state, { island: 0, wordIsland: 0, concept: 'acqua', logged: 0, debt: 0 });
+  $('log').innerHTML = '';
+  chart.reset(state.world);
+  paint();
+}
+
+function frame(now) {
+  const { world } = state;
+  const elapsed = Math.min(now - (state.last || now), 100);
+  state.last = now;
+  if (state.playing) {
+    // i primi anni vanno piano: è lì che nascono le parole
+    const pace = world.year < 25 ? 8 : 1;
+    state.debt += (elapsed / 1000) * (Number($('speed').value) / pace);
+    while (state.debt >= 1) { step(world); state.debt -= 1; }
+    if (now - state.lastBoat > 650 && world.voyages.length) {
+      chart.launch(world, world.voyages.at(-1), now);
+      world.voyages.length = 0;
+      state.lastBoat = now;
+    }
+    if (now - state.painted > 500) { state.painted = now; paint(); }
+  }
+  chart.draw(world, world.islands[state.island], now);
+  requestAnimationFrame(frame);
+}
+
+$('play').addEventListener('click', () => { state.playing = !state.playing; paint(); });
+$('jump').addEventListener('click', () => {
+  for (let i = 0; i < 100; i++) step(state.world);
+  state.world.voyages.length = 0;
+  paint();
+});
+$('seedForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  restart(Math.max(1, Math.floor(Number($('seed').value)) || 1));
+});
+$('map').addEventListener('click', (e) => {
+  const hit = chart.islandAt(state.world, e);
+  if (!hit) return;
+  state.island = state.wordIsland = hit.id;
+  if (state.tab !== 'parola') state.tab = 'isola';
+  paint();
+});
+document.querySelector('nav').addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-tab]');
+  if (!tab) return;
+  state.tab = tab.dataset.tab;
+  paint();
+});
+$('panel').addEventListener('change', (e) => {
+  const { action } = e.target.dataset;
+  if (action === 'island') state.island = state.wordIsland = Number(e.target.value);
+  else if (action === 'concept') state.concept = e.target.value;
+  else return;
+  e.target.blur();
+  paint();
+});
+$('panel').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  const { concept, wordIsland, action } = button.dataset;
+  if (concept) Object.assign(state, { concept, wordIsland: state.island, tab: 'parola' });
+  else if (wordIsland !== undefined) state.wordIsland = state.island = Number(wordIsland);
+  else if (action === 'storm') toggleIsolation(state.world, state.island);
+  else if (action === 'boat') {
+    const to = Number($('destination').value);
+    sendBoat(state.world, state.island, to);
+    const known = COMMON_CONCEPTS.map((c) => dominant(state.world, state.world.islands[state.island], c.id)).filter((id) => id !== null);
+    if (known.length) chart.launch(state.world, { from: state.island, to, form: known[0] }, performance.now());
+  }
+  paint();
+});
+
+restart(1225);
+requestAnimationFrame(frame);
+
+})();</script>
+</body>
+</html>
